@@ -1,0 +1,185 @@
+---
+title: "Transcriptomic Analysis of Rheumatoid Arthritis Treatment Response"
+author: "Shania Poon"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    number_sections: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
+```
+
+# Project overview
+
+This project analyzes publicly available RNA-seq data from rheumatoid arthritis synovial tissue before and after triple DMARD therapy. The goal is to identify transcriptomic and immune-related pathway changes associated with treatment response.
+
+The analysis workflow combines UNIX-based preprocessing with R/Bioconductor downstream analysis:
+
+1. FASTQ retrieval from ENA
+2. FastQC raw read quality control
+3. STAR alignment to GRCh38
+4. featureCounts gene-level quantification
+5. edgeR paired differential expression analysis
+6. GO enrichment and GSEA
+7. STRING protein interaction network analysis
+
+# Data retrieval
+
+Raw FASTQ files were downloaded from ENA using `wget`. Raw FASTQ files are not stored in this repository because of their large file size.
+
+Example command:
+
+```{bash, eval=FALSE}
+wget ftp://ftp.sra.ebi.ac.uk/vol1/fastq/SRR538/009/SRR5388409/SRR5388409_1.fastq.gz \
+  -O data/raw/fastq/AP18_baseline_R1.fastq.gz
+
+wget ftp://ftp.sra.ebi.ac.uk/vol1/fastq/SRR538/009/SRR5388409/SRR5388409_2.fastq.gz \
+  -O data/raw/fastq/AP18_baseline_R2.fastq.gz
+```
+
+The repository includes `scripts/01_download_fastq.sh`, which uses a manifest file containing sample IDs and FASTQ URLs.
+
+# Raw read quality control
+
+FastQC was used to assess sequencing read quality, GC content, duplication levels, and adapter contamination.
+
+```{bash, eval=FALSE}
+bash scripts/02_fastqc.sh
+```
+
+# STAR genome index and alignment
+
+A STAR genome index was generated using the GRCh38 reference genome and GTF annotation file from Ensembl. Paired-end reads were aligned to the reference genome, producing sorted BAM files.
+
+```{bash, eval=FALSE}
+bash scripts/03_star_index_and_alignment.sh
+```
+
+# Gene quantification
+
+Gene-level counts were generated using `featureCounts` from the `Rsubread` package.
+
+```{r, eval=FALSE}
+library(Rsubread)
+
+bam_files <- list.files(
+  "results/star_alignment",
+  pattern = "Aligned.sortedByCoord.out.bam$",
+  full.names = TRUE
+)
+
+fc <- featureCounts(
+  files = bam_files,
+  annot.ext = "reference/Homo_sapiens.GRCh38.110.gtf",
+  isGTFAnnotationFile = TRUE,
+  GTF.attrType = "gene_id",
+  isPairedEnd = TRUE,
+  nthreads = 8
+)
+
+counts <- fc$counts
+```
+
+The repository includes `scripts/04_featurecounts.R`, which generates:
+
+- `results/raw_counts.txt`
+- `results/featureCounts_summary.txt`
+- `results/sample_metadata.txt`
+
+# Differential expression analysis
+
+The paired study design was analyzed using edgeR. Subject ID was included in the design matrix to account for inter-individual variability, and treatment condition was tested as the main effect.
+
+```{r, eval=FALSE}
+library(edgeR)
+
+counts <- read.delim("results/raw_counts.txt", row.names = 1, check.names = FALSE)
+sample_info <- read.delim("results/sample_metadata.txt")
+
+sample_info$Subject <- factor(sample_info$Subject)
+sample_info$Condition <- factor(sample_info$Condition, levels = c("baseline", "post"))
+
+counts <- counts[, sample_info$Sample]
+
+dge <- DGEList(counts = counts)
+keep <- filterByExpr(dge, group = sample_info$Condition)
+dge <- dge[keep, , keep.lib.sizes = FALSE]
+dge <- calcNormFactors(dge)
+
+design <- model.matrix(~ Subject + Condition, data = sample_info)
+dge <- estimateDisp(dge, design)
+fit <- glmQLFit(dge, design)
+qlf <- glmQLFTest(fit, coef = "Conditionpost")
+
+de <- topTags(qlf, n = Inf)$table
+```
+
+# Visualization
+
+The workflow generates several quality control and analysis plots:
+
+- Raw library size plot
+- MDS plots before and after filtering/normalization
+- logCPM boxplot
+- BCV plot
+- Volcano plot
+- MA plot
+- PCA plot
+- Top 50 DEG heatmap
+
+# Pathway enrichment analysis
+
+Significant genes were analyzed using GO overrepresentation analysis, and all ranked genes were analyzed using GSEA.
+
+```{r, eval=FALSE}
+library(clusterProfiler)
+library(org.Hs.eg.db)
+library(enrichplot)
+
+sig_genes <- unique(na.omit(de_annot$ENTREZID[de_annot$FDR < 0.05]))
+
+go <- enrichGO(
+  gene = sig_genes,
+  OrgDb = org.Hs.eg.db,
+  keyType = "ENTREZID",
+  ont = "BP",
+  pAdjustMethod = "BH",
+  pvalueCutoff = 0.05,
+  qvalueCutoff = 0.2,
+  readable = TRUE
+)
+```
+
+# STRING network analysis
+
+STRINGdb was used to map significant genes to protein interaction networks and identify highly connected hub genes.
+
+```{r, eval=FALSE}
+library(STRINGdb)
+library(igraph)
+
+string_db <- STRINGdb$new(
+  version = "11.5",
+  species = 9606,
+  score_threshold = 400
+)
+```
+
+# Running the full workflow
+
+After filling in the sample manifest and updating tool paths, run the analysis from the repository root:
+
+```{bash, eval=FALSE}
+bash scripts/01_download_fastq.sh
+bash scripts/02_fastqc.sh
+bash scripts/03_star_index_and_alignment.sh
+Rscript scripts/04_featurecounts.R
+Rscript scripts/05_differential_expression_enrichment.R
+```
+
+# Notes
+
+Large raw sequencing and alignment files are excluded from this repository. The repository is intended to document the analysis workflow and demonstrate reproducible computational organization.

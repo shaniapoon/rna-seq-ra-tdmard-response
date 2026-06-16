@@ -1,0 +1,43 @@
+# Raw sequencing data
+*.fastq
+*.fastq.gz
+*.fq
+*.fq.gz
+
+# Alignment files
+*.bam
+*.bai
+*.sam
+*_STARtmp/
+*.out
+*.tab
+
+# Reference files and indices
+*.fa
+*.fasta
+*.fa.gz
+*.fasta.gz
+*.gtf
+*.gtf.gz
+star_index/
+reference/
+
+# FastQC outputs
+*_fastqc.html
+*_fastqc.zip
+fastqc/
+
+# R/RStudio files
+.Rhistory
+.RData
+.Rproj.user/
+*.Rproj
+renv/library/
+
+# Large generated results
+*.rds
+*.RDS
+
+# OS files
+.DS_Store
+Thumbs.db

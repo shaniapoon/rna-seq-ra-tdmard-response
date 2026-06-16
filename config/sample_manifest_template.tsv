@@ -1,0 +1,3 @@
+sample_id	condition	read1_url	read2_url
+AP18_baseline	baseline	ftp://ftp.sra.ebi.ac.uk/vol1/fastq/SRR538/009/SRR5388409/SRR5388409_1.fastq.gz	ftp://ftp.sra.ebi.ac.uk/vol1/fastq/SRR538/009/SRR5388409/SRR5388409_2.fastq.gz
+AP18_post	post	ftp://ftp.sra.ebi.ac.uk/vol1/fastq/SRR538/008/SRR5388408/SRR5388408_1.fastq.gz	ftp://ftp.sra.ebi.ac.uk/vol1/fastq/SRR538/008/SRR5388408/SRR5388408_2.fastq.gz
